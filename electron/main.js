@@ -29,6 +29,7 @@ app.commandLine.appendSwitch('in-process-gpu');
 if (process.platform === 'win32') app.setAppUserModelId('com.fastlatexer.desktop');
 
 const windows = new Map();
+const windowFocusOrder = new Set();
 let recentProjects = [];
 let recentWrite = Promise.resolve();
 let menuLanguage = 'zh';
@@ -302,8 +303,13 @@ function createWindow(root = null) {
   if (process.platform === 'win32') window.setMenuBarVisibility(false);
   if (root) startWatcher(state, root);
   window.on('closed', () => {
+    windowFocusOrder.delete(window);
     windows.delete(id);
     void stopWatcher(state);
+  });
+  window.on('focus', () => {
+    windowFocusOrder.delete(window);
+    windowFocusOrder.add(window);
   });
 
   // Surface renderer errors in the terminal so startup failures are diagnosable.
@@ -532,7 +538,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const window = BrowserWindow.getFocusedWindow() ??
+      Array.from(windowFocusOrder).at(-1) ?? BrowserWindow.getAllWindows()[0];
     if (window) {
       if (window.isMinimized()) window.restore();
       window.show();
