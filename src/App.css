@@ -528,6 +528,19 @@ body,
 }
 
 /* ---------- Preview ---------- */
+.project-main, .pdf-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+.project-main select, .pdf-controls input { min-width: 0; flex: 1; }
+.pdf-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.pdf-controls { flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.preview-pan:focus { outline: none; }
+.preview-pan { overflow-anchor: none; }
+::highlight(pdf-search) { background-color: #ffdb55aa; color: transparent; }
+::highlight(pdf-search-current) { background-color: #ff961bd9; color: transparent; }
 .preview {
   flex: 1;
   overflow: auto;

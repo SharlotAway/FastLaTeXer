@@ -18,6 +18,7 @@ import { FileOutline, filesIn, GitHistory, Panel, ProjectSearch, Settings, Workb
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const workspaceKey = 'fastlatexer-workspace';
 const themeKey = 'fastlatexer-theme';
+const projectPreference = (root: string, key: string) => `fastlatexer:${root.toLowerCase()}:${key}`;
 const imageMimeTypes: Readonly<Record<string, string>> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg',
   gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp', bmp: 'image/bmp',
@@ -277,10 +278,10 @@ export default function App() {
   const runCompile = useCallback(async () => {
     const r = rootRef.current;
     if (!r) return;
-    const main = currentFileRef.current?.endsWith('.tex') ? currentFileRef.current : mainFile;
+    const main = mainFile;
     if (!main) return;
-    if (currentFileRef.current === main) await saveCurrent();
-    setMainFile(main);
+    if (dirtyRef.current) await saveCurrent();
+    if (rootRef.current !== r) return;
     setCompiling(true);
     try {
       const buildDir = `${r}\\.build`;
@@ -325,7 +326,7 @@ export default function App() {
         setContent(text);
         setDirty(false);
         setFileConflict(null);
-        if (p.endsWith('.tex')) setMainFile((m) => m || p);
+        if (/\.tex$/i.test(p)) setMainFile((existing) => existing ?? p);
         return true;
       } catch {
         return false;
@@ -383,13 +384,30 @@ export default function App() {
       setFileConflict(null);
       setLastResult(null);
       setPreview(null);
-    closeAssetPreview();
-      setMainFile(null);
+      closeAssetPreview();
+      const files = res ? filesIn(res.tree).filter((file) => file.editable) : [];
+      const texFiles = files.filter((file) => /\.tex$/i.test(file.path));
+      const preferred = res && localStorage.getItem(projectPreference(res.root, 'main'));
+      const main = texFiles.find((file) => file.path === preferred)?.path ??
+        texFiles.find((file) => res && projectRelativePath(res.root, file.path)?.toLowerCase() === 'main.tex')?.path ??
+        texFiles[0]?.path ?? null;
+      setMainFile(main);
       setSourceJump(null);
       setShowProblems(false);
       setNotice('');
       setEntryRequest(undefined);
-  }, [closeAssetPreview]);
+      if (!res) return;
+      let saved: { file: string; line: number; column: number } | undefined;
+      try { saved = JSON.parse(localStorage.getItem(projectPreference(res.root, 'position')) ?? 'null') ?? undefined; }
+      catch { /* Ignore old or invalid preferences. */ }
+      const restored = saved && files.find((file) => file.path === saved?.file);
+      const initial = restored?.path ?? main;
+      if (initial) void openFileByPath(initial).then((opened) => {
+        if (opened && restored && saved && rootRef.current === res.root && currentFileRef.current === initial) {
+          setSourceJump({ file: initial, line: saved.line, column: saved.column });
+        }
+      });
+  }, [closeAssetPreview, openFileByPath]);
 
   const rememberProject = useCallback((project: string) => {
     const items = readWorkspace();
@@ -450,14 +468,13 @@ export default function App() {
           setDirty(false);
         }
         setFileConflict(null);
-        if (currentFile === mainFile && /\.tex$/i.test(target)) setMainFile(target);
       }
       if (rootRef.current) await refreshTree(rootRef.current);
       setNotice(t(`已保存 ${basename(target)}`, `Saved ${basename(target)}`));
     } catch (error) {
       reportError(error);
     }
-  }, [content, currentFile, mainFile, refreshTree, reportError, t]);
+  }, [content, currentFile, refreshTree, reportError, t]);
 
   const exportPdf = useCallback(async () => {
     if (!displayedPdf) {
@@ -924,6 +941,17 @@ export default function App() {
             </select>
             <button className="pane-btn" title={t('将文件夹添加到工作区', 'Add Folder to Workspace')} onClick={addWorkspaceFolder}>+</button>
           </div>}
+          {root && <label className="project-main">
+            {t('主文件', 'Main file')}
+            <select value={mainFile ?? ''} onChange={(event) => {
+              setMainFile(event.target.value);
+              localStorage.setItem(projectPreference(root, 'main'), event.target.value);
+            }}>
+              {!mainFile && <option value="">{t('选择 TeX 文件', 'Select a TeX file')}</option>}
+              {allFiles.filter((file) => /\.tex$/i.test(file.path)).map((file) =>
+                <option key={file.path} value={file.path}>{projectRelativePath(root, file.path)}</option>)}
+            </select>
+          </label>}
           <FileTree key={root} root={root} nodes={tree} currentFile={assetPreview?.path ?? currentFile} onOpen={openNode} onCreate={createEntry} dropRow={dropRow} request={entryRequest} />
           <FileOutline content={content} hasFile={!!currentFile} onJump={(line, column) => {
             if (currentFile) void jumpToSource(currentFile, line, column);
@@ -951,6 +979,11 @@ export default function App() {
             <EditorPane
               ref={editorRef}
               filePath={currentFile}
+              onPositionChange={(line, column) => {
+                if (root && rootRef.current === root && currentFileRef.current === currentFile) {
+                  localStorage.setItem(projectPreference(root, 'position'), JSON.stringify({ file: currentFile, line, column }));
+                }
+              }}
               content={content}
               onChange={handleChange}
               onDoubleClick={(line, column) => void syncToPdf(line, column).catch(reportError)}
@@ -985,7 +1018,9 @@ export default function App() {
           {assetPreview?.kind === 'image'
             ? <div className="preview preview-image"><img src={assetPreview.url} alt={basename(assetPreview.path)}
                 onError={() => setNotice(t('无法显示此图片。', 'Unable to display this image.'))} /></div>
-            : <PreviewPane ref={previewRef} pdfBytes={displayedPdf?.bytes ?? null} onDoubleClick={(page, x, y, image) => {
+            : <PreviewPane ref={previewRef} pdfBytes={displayedPdf?.bytes ?? null}
+                documentPath={displayedPdf ? ('pdfPath' in displayedPdf ? displayedPdf.pdfPath : displayedPdf.path) : null}
+                onDoubleClick={(page, x, y, image) => {
                 void handlePdfDoubleClick(page, x, y, image).catch(reportError);
               }} />}
         </div>

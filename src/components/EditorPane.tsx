@@ -21,6 +21,7 @@ interface Props {
   filePath: string;
   content: string;
   onChange: (content: string) => void;
+  onPositionChange: (line: number, column: number) => void;
   onDoubleClick: (line: number, column: number) => void;
   diagnostics: Diagnostic[];
   projectPaths: readonly string[];
@@ -77,7 +78,9 @@ function handleAutoItem(editor: monacoNs.editor.IStandaloneCodeEditor, e: monaco
   editor.setPosition(new monaco.Position(line, insert.length + 1));
 }
 
-const EditorPane = forwardRef<EditorHandle, Props>(({ filePath, content, onChange, onDoubleClick, diagnostics, projectPaths, referenceKeys }, ref) => {
+const EditorPane = forwardRef<EditorHandle, Props>(({ filePath, content, onChange, onPositionChange, onDoubleClick, diagnostics, projectPaths, referenceKeys }, ref) => {
+  const positionCallback = useRef(onPositionChange);
+  positionCallback.current = onPositionChange;
   const t = useText();
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -183,6 +186,18 @@ const EditorPane = forwardRef<EditorHandle, Props>(({ filePath, content, onChang
       model?.dispose();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filePath]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const record = () => {
+      const position = editor.getPosition();
+      if (position) positionCallback.current(position.lineNumber, position.column);
+    };
+    record();
+    const subscription = editor.onDidChangeCursorPosition(record);
+    return () => subscription.dispose();
   }, [filePath]);
 
   useEffect(() => {

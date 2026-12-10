@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
 import { useText } from '../preferences';
@@ -95,6 +95,7 @@ class PdfAssets {
 
 interface Props {
   pdfBytes: ArrayBuffer | null;
+  documentPath: string | null;
   onDoubleClick: (page: number, x: number, y: number, image?: { x: number; y: number }) => void;
 }
 
@@ -106,6 +107,7 @@ function PdfPage({
   onDoubleClick,
   registerRef,
   onDestination,
+  onTextReady,
 }: {
   pdfDoc: pdfjs.PDFDocumentProxy;
   pageNumber: number;
@@ -114,6 +116,7 @@ function PdfPage({
   onDoubleClick: Props['onDoubleClick'];
   registerRef: (el: HTMLDivElement | null) => void;
   onDestination: (dest: string | unknown[]) => Promise<void>;
+  onTextReady: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -147,12 +150,11 @@ function PdfPage({
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.floor(viewport.width * dpr);
       canvas.height = Math.floor(viewport.height * dpr);
-      canvas.style.width = viewport.width + 'px';
-      canvas.style.height = viewport.height + 'px';
       renderTask = page.render({ canvas, viewport, transform: [dpr, 0, 0, dpr, 0, 0] });
       text.style.setProperty('--total-scale-factor', String(viewport.scale * viewport.userUnit));
       textLayer = new pdfjs.TextLayer({ container: text, viewport, textContentSource: page.streamTextContent() });
       await Promise.all([renderTask.promise, textLayer.render()]);
+      if (!cancelled) onTextReady();
     })().catch((error) => { if (!cancelled) console.error(error); });
     return () => {
       cancelled = true;
@@ -160,7 +162,7 @@ function PdfPage({
       textLayer?.cancel();
       text?.replaceChildren();
     };
-  }, [pdfDoc, pageNumber, viewport]);
+  }, [pdfDoc, pageNumber, viewport, onTextReady]);
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.altKey || (e.target as Element).closest('.pdf-link')) return;
@@ -183,7 +185,7 @@ function PdfPage({
 
   return (
     <div className="pdf-page" ref={wrapRef} onDoubleClick={handleDoubleClick}>
-      <canvas ref={canvasRef} />
+      <canvas ref={canvasRef} style={{ width: viewport.width, height: viewport.height }} />
       <div className="pdf-text-layer" ref={textRef} />
       {links.map(({ id, rect, url, dest }) => {
         const [x1, y1] = viewport.convertToViewportPoint(rect[0], rect[1]);
@@ -211,7 +213,42 @@ function PdfPage({
   );
 }
 
-const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick }, ref) => {
+type PdfPosition = { page: number; x: number; y: number };
+
+function findPdfText(view: HTMLElement, query: string) {
+  const matches: Range[] = [];
+  if (!query) return matches;
+  const pattern = new RegExp(query.replace(/[.*+?^$${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'giu');
+  for (const layer of view.querySelectorAll('.pdf-text-layer')) {
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    const parts: { node: Node; start: number; end: number }[] = [];
+    let text = '';
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeName === 'BR') text += ' ';
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent) continue;
+      parts.push({ node, start: text.length, end: text.length + node.textContent.length });
+      text += node.textContent;
+    }
+    let partIndex = 0;
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      while (partIndex < parts.length && parts[partIndex].end <= start) partIndex++;
+      const first = parts[partIndex];
+      let lastIndex = partIndex;
+      while (lastIndex < parts.length && parts[lastIndex].end < end) lastIndex++;
+      const last = parts[lastIndex];
+      if (!first || !last) continue;
+      const range = new Range();
+      range.setStart(first.node, Math.max(0, start - first.start));
+      range.setEnd(last.node, end - last.start);
+      matches.push(range);
+    }
+  }
+  return matches;
+}
+
+const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, onDoubleClick }, ref) => {
   const t = useText();
   const [pdfDoc, setPdfDoc] = useState<pdfjs.PDFDocumentProxy | null>(null);
   const [pages, setPages] = useState<PdfPageData[]>([]);
@@ -225,9 +262,112 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
   const textAnchor = useRef<{ id: number; x: number; y: number; caret: NonNullable<ReturnType<typeof pdfCaret>> } | null>(null);
   const lastPan = useRef(0);
   const jumpId = useRef(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [matchIndex, setMatchIndex] = useState(0);
+  const [textRevision, setTextRevision] = useState(0);
+  const onTextReady = useCallback(() => setTextRevision((revision) => revision + 1), []);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const lastSearch = useRef<{ query: string; index: number } | null>(null);
+  const history = useRef<{ back: PdfPosition[]; forward: PdfPosition[] }>({ back: [], forward: [] });
+  const [, refreshHistory] = useState(0);
+  const appliedScale = useRef(scale);
+  const pendingPosition = useRef<{ position: PdfPosition; x: number; y: number } | null>(null);
+  const previousPath = useRef<string | null>(null);
+  const scrolledHighlight = useRef<Highlight | null>(null);
+  const matches = useMemo(() => containerRef.current && searchOpen
+    ? findPdfText(containerRef.current, query.trim()) : [], [query, searchOpen, textRevision, pages]);
+  const selected = matches.length ? matchIndex % matches.length : 0;
+
+  useEffect(() => {
+    const match = matches[selected];
+    if (!match) return;
+    CSS.highlights.set('pdf-search', new Highlight(...matches));
+    CSS.highlights.set('pdf-search-current', new Highlight(match));
+    const shouldScroll = lastSearch.current?.query !== query || lastSearch.current?.index !== selected;
+    lastSearch.current = { query, index: selected };
+    const view = containerRef.current;
+    const bounds = match.getBoundingClientRect();
+    const frame = view?.getBoundingClientRect();
+    if (shouldScroll && view && frame && (bounds.top < frame.top || bounds.bottom > frame.bottom ||
+        bounds.left < frame.left || bounds.right > frame.right)) {
+      view.scrollBy(bounds.left - frame.left - view.clientWidth / 3, bounds.top - frame.top - view.clientHeight / 3);
+    }
+    return () => {
+      CSS.highlights.delete('pdf-search');
+      CSS.highlights.delete('pdf-search-current');
+    };
+  }, [matches, query, selected]);
+
+  function moveMatch(direction: number) {
+    if (matches.length) setMatchIndex((selected + direction + matches.length) % matches.length);
+  }
+
+  function positionAt(x = 0, y = 0): PdfPosition | null {
+    const view = containerRef.current;
+    if (!view || !pages.length) return null;
+    const viewport = view.getBoundingClientRect();
+    const pointY = viewport.top + Math.max(y, 14);
+    const page = pages.find((entry) => (pageRefs.current[entry.number]?.getBoundingClientRect().bottom ?? 0) > pointY)
+      ?? pages[pages.length - 1];
+    const bounds = pageRefs.current[page.number]?.getBoundingClientRect();
+    if (!bounds) return null;
+    return { page: page.number, x: (viewport.left + x - bounds.left) / page.viewport.scale,
+      y: (viewport.top + y - bounds.top) / page.viewport.scale };
+  }
+
+  function scrollToPosition(position: PdfPosition, x = 0, y = 0) {
+    const view = containerRef.current;
+    const page = pages[Math.min(position.page, pages.length) - 1];
+    const bounds = page && pageRefs.current[page.number]?.getBoundingClientRect();
+    if (!view || !bounds) return;
+    const frame = view.getBoundingClientRect();
+    view.scrollTo({
+      left: view.scrollLeft + bounds.left - frame.left + position.x * page.viewport.scale - x,
+      top: view.scrollTop + bounds.top - frame.top + position.y * page.viewport.scale - y,
+    });
+    setCurrentPage(positionAt()?.page ?? page.number);
+  }
+
+  function navigate(position: PdfPosition) {
+    const from = positionAt();
+    if (!from) return;
+    history.current.back = [...history.current.back.slice(-49), from];
+    history.current.forward = [];
+    scrollToPosition(position);
+    refreshHistory((revision) => revision + 1);
+  }
+
+  function moveHistory(direction: 'back' | 'forward') {
+    const from = positionAt();
+    const target = history.current[direction].pop();
+    if (!from || !target) return;
+    history.current[direction === 'back' ? 'forward' : 'back'].push(from);
+    scrollToPosition(target);
+    refreshHistory((revision) => revision + 1);
+  }
+
+  function zoom(direction: number, x: number, y: number) {
+    if (!pendingPosition.current) {
+      const position = positionAt(x, y);
+      if (position) pendingPosition.current = { position, x, y };
+    }
+    setScale((value) => zoomBy(value, direction));
+  }
 
   useEffect(() => {
     let cancelled = false;
+    if (previousPath.current === documentPath) {
+      const position = positionAt();
+      if (position) pendingPosition.current = { position, x: 0, y: 0 };
+    } else {
+      previousPath.current = documentPath;
+      pendingPosition.current = null;
+      history.current = { back: [], forward: [] };
+      setCurrentPage(1);
+      containerRef.current?.scrollTo(0, 0);
+    }
     setError('');
     setPages([]);
     setPdfDoc(null);
@@ -253,7 +393,16 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
     return () => {
       cancelled = true;
     };
-  }, [pdfBytes]);
+  }, [pdfBytes, documentPath]);
+
+  useLayoutEffect(() => {
+    if (!pages.length || pages[0].viewport.scale !== scale) return;
+    appliedScale.current = scale;
+    const pending = pendingPosition.current;
+    if (!pending) return;
+    pendingPosition.current = null;
+    scrollToPosition(pending.position, pending.x, pending.y);
+  }, [pages, scale]);
 
   useEffect(() => {
     if (!pdfDoc) {
@@ -281,11 +430,14 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey || !event.deltaY) return;
       event.preventDefault();
-      setScale((value) => zoomBy(value, event.deltaY < 0 ? 1 : -1));
+      const direction = event.deltaY < 0 ? 1 : -1;
+      if (zoomBy(appliedScale.current, direction) === appliedScale.current) return;
+      const bounds = container.getBoundingClientRect();
+      zoom(direction, event.clientX - bounds.left, event.clientY - bounds.top);
     };
     container.addEventListener('wheel', onWheel, { passive: false });
     return () => container.removeEventListener('wheel', onWheel);
-  }, [pdfBytes, error]);
+  }, [pages, pdfBytes, error]);
 
   useEffect(() => {
     function stopPan() {
@@ -313,7 +465,8 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
     const view = containerRef.current;
     const page = highlight && pageRefs.current[highlight.page];
     const info = highlight && pages.find((entry) => entry.number === highlight.page);
-    if (!view || !page || !highlight || !info) return;
+    if (!view || !page || !highlight || !info || scrolledHighlight.current === highlight) return;
+    scrolledHighlight.current = highlight;
     const bounds = page.getBoundingClientRect();
     const viewport = view.getBoundingClientRect();
     const factor = info.viewport.scale;
@@ -343,13 +496,15 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
         setHighlight(null);
       },
       zoomIn() {
-        setScale((s) => zoomBy(s, 1));
+        const view = containerRef.current;
+        if (view && zoomBy(appliedScale.current, 1) !== appliedScale.current) zoom(1, view.clientWidth / 2, view.clientHeight / 2);
       },
       zoomOut() {
-        setScale((s) => zoomBy(s, -1));
+        const view = containerRef.current;
+        if (view && zoomBy(appliedScale.current, -1) !== appliedScale.current) zoom(-1, view.clientWidth / 2, view.clientHeight / 2);
       },
     }),
-    [pdfDoc],
+    [pdfDoc, pages],
   );
 
   if (error) {
@@ -360,10 +515,51 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
   }
 
   return (
-    <div className={`preview preview-pan${altHeld ? ' pan-ready' : ''}`} ref={containerRef}
+    <div className="pdf-workspace" onKeyDown={(event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSearchOpen(true);
+        requestAnimationFrame(() => searchRef.current?.select());
+      } else if (event.key === 'Escape' && searchOpen) {
+        event.stopPropagation();
+        setSearchOpen(false);
+        lastSearch.current = null;
+        containerRef.current?.focus();
+      }
+    }}>
+      <div className="pdf-controls">
+        <button className="pane-btn" disabled={!history.current.back.length || !pages.length} aria-label={t('后退', 'Back')} onClick={() => moveHistory('back')}>←</button>
+        <button className="pane-btn" disabled={!history.current.forward.length || !pages.length} aria-label={t('前进', 'Forward')} onClick={() => moveHistory('forward')}>→</button>
+        <button className="pane-btn" disabled={currentPage <= 1 || !pages.length} aria-label={t('上一页', 'Previous page')} onClick={() => navigate({ page: currentPage - 1, x: 0, y: 0 })}>↑</button>
+        <button className="pane-btn" disabled={currentPage >= pages.length} aria-label={t('下一页', 'Next page')} onClick={() => navigate({ page: currentPage + 1, x: 0, y: 0 })}>↓</button>
+        <span aria-label={t('当前页码', 'Current page')}>{pages.length ? currentPage : '–'} / {pdfDoc?.numPages ?? '–'}</span>
+        <button className="pane-btn" onClick={() => {
+          setSearchOpen(true);
+          requestAnimationFrame(() => searchRef.current?.select());
+        }}>{t('查找', 'Find')}</button>
+      </div>
+      {searchOpen && <div className="pdf-controls">
+        <input ref={searchRef} autoFocus value={query} aria-label={t('查找 PDF 文字', 'Find PDF text')}
+          onChange={(event) => { setQuery(event.target.value); setMatchIndex(0); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') { event.preventDefault(); moveMatch(event.shiftKey ? -1 : 1); }
+          }} />
+        <span role="status">{matches.length ? selected + 1 : 0} / {matches.length}</span>
+        <button className="pane-btn" aria-label={t('上一处匹配', 'Previous match')} disabled={!matches.length} onClick={() => moveMatch(-1)}>↑</button>
+        <button className="pane-btn" aria-label={t('下一处匹配', 'Next match')} disabled={!matches.length} onClick={() => moveMatch(1)}>↓</button>
+        <button className="pane-btn" aria-label={t('关闭查找', 'Close find')} onClick={() => {
+          setSearchOpen(false);
+          lastSearch.current = null;
+          containerRef.current?.focus();
+        }}>×</button>
+      </div>}
+    <div className={`preview preview-pan${altHeld ? ' pan-ready' : ''}`} ref={containerRef} tabIndex={0}
+      onScroll={() => { const position = positionAt(); if (position) setCurrentPage(position.page); }}
       onPointerDown={(event) => {
         setAltHeld(event.altKey);
         if (event.button !== 0 || !(event.target as Element).closest('.pdf-page')) return;
+        event.currentTarget.focus({ preventScroll: true });
         if (!event.altKey) {
           if ((event.target as Element).closest('.pdf-link')) return;
           const caret = pdfCaret(event.clientX, event.clientY);
@@ -416,6 +612,7 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
           pageNumber={p.number}
           viewport={p.viewport}
           highlight={highlight && highlight.page === p.number ? highlight : null}
+          onTextReady={onTextReady}
           onDestination={async (dest) => {
             const target = typeof dest === 'string' ? await pdfDoc.getDestination(dest) : dest;
             if (!target) return;
@@ -426,14 +623,19 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
             const viewport = pages.find((entry) => entry.number === number)?.viewport;
             if (!page || !view || !viewport) return;
             const kind = (target[1] as { name?: string })?.name;
+            let x = positionAt()?.x ?? 0;
             let y = 0;
             if (['XYZ', 'FitH', 'FitBH', 'FitR'].includes(kind ?? '')) {
               const top = target[kind === 'XYZ' ? 3 : kind === 'FitR' ? 5 : 2];
               if (typeof top === 'number') [, y] = viewport.convertToViewportPoint(viewport.viewBox[0], top);
             }
+            if (['XYZ', 'FitV', 'FitBV', 'FitR'].includes(kind ?? '') && typeof target[2] === 'number') {
+              [x] = viewport.convertToViewportPoint(target[2], viewport.viewBox[3]);
+              x /= viewport.scale;
+            }
             jumpId.current++;
             setHighlight(null);
-            view.scrollTo({ top: view.scrollTop + page.getBoundingClientRect().top - view.getBoundingClientRect().top + y, behavior: 'smooth' });
+            navigate({ page: number, x, y: y / viewport.scale });
           }}
           onDoubleClick={(page, x, y, image) => { if (Date.now() - lastPan.current > 250) onDoubleClick(page, x, y, image); }}
           registerRef={(el) => {
@@ -441,6 +643,7 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, onDoubleClick 
           }}
         />
       ))}
+    </div>
     </div>
   );
 });
