@@ -1,4 +1,4 @@
-const repository = 'SharlotAway/FastLaTeXer';
+const repository = 'SharlotAway/TeXLoom';
 
 function compareVersions(left, right) {
   const stable = /^v?(\d+)\.(\d+)\.(\d+)$/;
@@ -14,7 +14,7 @@ function compareVersions(left, right) {
 
 async function findUpdate(currentVersion, request = fetch) {
   const response = await request(`https://api.github.com/repos/${repository}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'FastLaTeXer' },
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TeXLoom' },
     signal: AbortSignal.timeout(8000),
   });
   if (response.status === 404) return null;
@@ -23,8 +23,8 @@ async function findUpdate(currentVersion, request = fetch) {
   const tag = release.tag_name;
   if (release.draft || release.prerelease || compareVersions(tag, currentVersion) <= 0) return null;
   const version = tag.replace(/^v/, '');
-  const installer = `FastLaTeXer-Setup-${version}-x64.exe`;
-  if (!release.assets?.some((asset) => asset.name === installer && asset.state === 'uploaded')) return null;
+  const installers = [`TeXLoom-Setup-${version}-x64.exe`, `FastLaTeXer-Setup-${version}-x64.exe`];
+  if (!release.assets?.some((asset) => installers.includes(asset.name) && asset.state === 'uploaded')) return null;
   return { version, url: `https://github.com/${repository}/releases/tag/${tag}` };
 }
 

@@ -1,5 +1,5 @@
 appId: com.fastlatexer.desktop
-productName: FastLaTeXer
+productName: TeXLoom
 directories:
   output: release
 files:
@@ -16,7 +16,7 @@ win:
       arch:
         - x64
   signExecutable: false
-  artifactName: FastLaTeXer-Setup-${version}-${arch}.${ext}
+  artifactName: TeXLoom-Setup-${version}-${arch}.${ext}
 nsis:
   include: build/installer.nsh
   oneClick: false

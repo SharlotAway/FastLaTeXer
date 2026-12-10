@@ -1,8 +1,8 @@
-# FastLaTeXer
+# TeXLoom
 
-<img src="src/assets/fastlatexer.png" alt="FastLaTeXer 图标" width="72" height="72">
+<img src="src/assets/fastlatexer.png" alt="TeXLoom 图标" width="72" height="72">
 
-FastLaTeXer 是一款面向 Windows 的本地 LaTeX 桌面编辑器。文件树、源码编辑器和 PDF 预览同屏显示，适合在同一窗口中编写、编译和检查多文件 LaTeX 项目。
+TeXLoom（原 FastLaTeXer）是一款面向 Windows 的本地 LaTeX 桌面编辑器。文件树、源码编辑器和 PDF 预览同屏显示，适合在同一窗口中编写、编译和检查多文件 LaTeX 项目。
 
 ## 项目特点
 
@@ -13,7 +13,7 @@ FastLaTeXer 是一款面向 Windows 的本地 LaTeX 桌面编辑器。文件树�
 
 ## 安装
 
-以下步骤适用于 Windows x64，命令在 PowerShell 中执行。普通使用请选择安装包，修改 FastLaTeXer 代码时请选择源码安装。
+以下步骤适用于 Windows x64，命令在 PowerShell 中执行。普通使用请选择安装包，修改 TeXLoom 代码时请选择源码安装。
 
 ### 两种方式共用的配置
 
@@ -21,7 +21,7 @@ FastLaTeXer 是一款面向 Windows 的本地 LaTeX 桌面编辑器。文件树�
 
 1. 安装 TeX Live，在 Windows「环境变量 → 用户变量 → Path」中添加实际的 TeX Live 可执行文件目录，例如 `C:\texlive\2026\bin\windows`。添加的是包含 `latexmk.exe` 的目录。若只想在当前 PowerShell 中测试，可暂时设置 `$env:Path = "C:\texlive\2026\bin\windows;$env:Path"`，并将示例路径换成实际路径。
 2. 使用 Git 面板时，把 Git 的 `cmd` 目录也加入用户 `Path`，例如 `C:\Program Files\Git\cmd`。使用远程仓库时，沿用本机配置的 Git 凭据或 SSH 密钥。
-3. 修改用户 `Path` 后，重新打开 PowerShell 和 FastLaTeXer。若从桌面快捷方式启动后仍读到旧的 `Path`，注销并重新登录 Windows。
+3. 修改用户 `Path` 后，重新打开 PowerShell 和 TeXLoom。若从桌面快捷方式启动后仍读到旧的 `Path`，注销并重新登录 Windows。
 
 ```powershell
 Get-Command latexmk, xelatex, pdflatex, lualatex, synctex -ErrorAction SilentlyContinue |
@@ -35,14 +35,14 @@ git --version   # 仅使用 Git 面板时需要
 
 ### 方式一：用安装包安装
 
-1. 取得 `FastLaTeXer-Setup-<版本>-x64.exe`。在本仓库自行构建的安装包位于 `release/`，例如 `release/FastLaTeXer-Setup-0.1.0-x64.exe`。
-2. 双击安装包，选择为当前用户安装。首次安装时，可在「选择安装位置」页面用「浏览」指定目录。默认目录为 `%LOCALAPPDATA%\Programs\FastLaTeXer`。覆盖升级通常沿用已有目录并跳过这一步，静默安装也不会显示向导。安装包自带 Electron，无需安装 Node.js 或 npm。
-3. 从桌面或开始菜单启动，或者双击安装目录中的 `FastLaTeXer.exe`。卸载时运行同一目录中的 `uninstall.exe`。
+1. 取得 `TeXLoom-Setup-<版本>-x64.exe`。在本仓库自行构建的安装包位于 `release/`。历史版本使用 `FastLaTeXer-Setup-<版本>-x64.exe`。
+2. 双击安装包，选择为当前用户安装。首次安装时，可在「选择安装位置」页面用「浏览」指定目录。默认目录为 `%LOCALAPPDATA%\Programs\TeXLoom`。覆盖升级通常沿用已有目录并跳过这一步，静默安装也不会显示向导。安装包自带 Electron，无需安装 Node.js 或 npm。
+3. 从桌面或开始菜单启动，或者双击安装目录中的 `TeXLoom.exe`。卸载时运行同一目录中的 `uninstall.exe`。
 
 NSIS 安装程序需要能写入 `TEMP` 和 `TMP` 指向的临时目录。它们通常指向 `%LOCALAPPDATA%\Temp`。若出现 **Error writing temporary file**，可在仓库根目录执行下面的命令。命令将安装包复制到用户的本地应用数据目录，并仅为这次安装指定临时目录，退出后恢复当前 PowerShell 中的原值。
 
 ```powershell
-$source = (Resolve-Path '.\release\FastLaTeXer-Setup-0.1.0-x64.exe').Path
+$source = (Resolve-Path '.\release\TeXLoom-Setup-0.1.5-x64.exe').Path
 $stage = Join-Path $env:LOCALAPPDATA 'FastLaTeXer\Setup'
 $setupTemp = Join-Path $stage 'Temp'
 $setup = Join-Path $stage (Split-Path $source -Leaf)
@@ -105,14 +105,14 @@ npm.cmd run package:win
 ### 可直接交给 Agent 的安装指令
 
 ```text
-请在这台 Windows x64 电脑上安装并验证 FastLaTeXer。先阅读当前仓库的 README.md「安装」章节。
+请在这台 Windows x64 电脑上安装并验证 TeXLoom。先阅读当前仓库的 README.md「安装」章节。
 
 目标方式：安装包安装。若我指定“源码开发”，则改用源码模式。
 
 1. 检查 Windows 架构、TEMP 和 TMP 指向的目录及其写权限，检查 Path 中的 latexmk、xelatex 和 synctex。需要 Git 面板时再检查 Git。源码模式额外检查 Node.js ≥ 22.12.0 和 npm。
 2. 安装包模式优先使用仓库 release/ 中的 x64 安装程序。若已存在正式安装，先确认版本和路径，避免覆盖未授权的安装。安装时使用当前用户范围。遇到 NSIS 临时文件错误时，按 README 把安装包复制到 LOCALAPPDATA 下，核对 SHA-256，仅给这次安装指定可写的 TEMP 和 TMP。
 3. 源码模式从仓库根目录运行 npm.cmd ci、npm.cmd run typecheck 和 npm.cmd run dev。检查 127.0.0.1:5173 的占用情况；如果端口被别的程序占用，报告进程，保留其运行状态。默认 Electron 无法启动时，再检查是否有与依赖版本和架构一致的运行时可用于 ELECTRON_OVERRIDE_DIST_PATH。
-4. 启动应用并确认窗口加载。若 TeX Live 可用，用 samples/demo 的临时副本编译，检查 PDF 预览。安装包模式还要确认安装目录里有 FastLaTeXer.exe 和 uninstall.exe，并报告安装位置、测试结果及缺失依赖。
+4. 启动应用并确认窗口加载。若 TeX Live 可用，用 samples/demo 的临时副本编译，检查 PDF 预览。安装包模式还要确认安装目录里有 TeXLoom.exe 和 uninstall.exe，并报告安装位置、测试结果及缺失依赖。
 5. 使用进程级环境变量进行诊断。仅在确定需要长期配置时才添加已核实的目录到用户 Path，并保留已有条目。保留项目文件，记录实际做过的改动。
 ```
 
@@ -203,7 +203,7 @@ latexmk -xelatex -outdir=.build main.tex
 
 ## 说明
 
-在其他编辑器保存项目中的文件后，FastLaTeXer 会刷新文件树，并自动载入当前文件的磁盘版本。如果当前编辑区也有未保存修改，会保留编辑内容并提示选择「载入磁盘版本」或「保留编辑器版本」。选择保留后，可手动保存或先用「另存为」保存副本。
+在其他编辑器保存项目中的文件后，TeXLoom 会刷新文件树，并自动载入当前文件的磁盘版本。如果当前编辑区也有未保存修改，会保留编辑内容并提示选择「载入磁盘版本」或「保留编辑器版本」。选择保留后，可手动保存或先用「另存为」保存副本。
 
 - 编译调用本机 `latexmk`（默认 **XeLaTeX**，支持中文/UTF-8），构建产物隔离在项目内 `.build/` 目录。
 - 文件树会隐藏项目内的 LaTeX 中间产物，例如 `.aux`、`.log`、`.fls` 和 `.synctex.gz`。这些文件仍保存在磁盘上，可供编译和 SyncTeX 使用。

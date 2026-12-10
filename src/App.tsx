@@ -82,7 +82,7 @@ function Welcome({ recentProjects, onOpen, onRecent }: {
   return (
     <div className="welcome">
       <div className="welcome-box">
-        <h1>FastLaTeXer</h1>
+        <h1>TeXLoom</h1>
         <p>{t('本机 TeX Live 快速编译的 LaTeX 编辑器', 'LaTeX editor with local TeX Live compilation')}</p>
         <div className="welcome-actions">
           <button className="tb-btn tb-primary" onClick={() => onOpen('current')}>
@@ -890,7 +890,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [content, dirty, fileConflict, autoCompile, currentFile, reportError]);
 
-  const projectName = root ? root.split(/[\\/]/).filter(Boolean).pop() || root : 'FastLaTeXer';
+  const projectName = root ? root.split(/[\\/]/).filter(Boolean).pop() || root : 'TeXLoom';
   const diagnostics = lastResult?.diagnostics ?? [];
   const errCount = diagnostics.filter((d) => d.severity === 'error').length;
   const warnCount = diagnostics.filter((d) => d.severity === 'warning').length;
@@ -900,7 +900,7 @@ export default function App() {
     <div className="app" onDragOverCapture={handleDragOver} onDropCapture={handleDrop} onDragLeave={(event) => {
       if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropRow(null);
     }}>
-      <header className="window-titlebar"><img src={appIcon} alt="" width="16" height="16" />FastLaTeXer</header>
+      <header className="window-titlebar"><img src={appIcon} alt="" width="16" height="16" />TeXLoom</header>
       <Toolbar
         projectName={projectName}
         currentFile={currentFile}

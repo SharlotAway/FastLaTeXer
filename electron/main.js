@@ -28,6 +28,10 @@ app.commandLine.appendSwitch('disable-gpu');
 app.commandLine.appendSwitch('disable-gpu-compositing');
 app.commandLine.appendSwitch('in-process-gpu');
 if (process.platform === 'win32') app.setAppUserModelId('com.fastlatexer.desktop');
+// Keep the Chromium profile and preferences from releases under the old name.
+if (app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'FastLaTeXer'));
+}
 
 const windows = new Map();
 const windowFocusOrder = new Set();
@@ -279,7 +283,7 @@ function createWindow(root = null) {
     height: 940,
     minWidth: 960,
     minHeight: 620,
-    title: 'FastLaTeXer',
+    title: 'TeXLoom',
     icon: path.join(__dirname, '..', 'build', 'icon.ico'),
     backgroundColor: palette.background,
     ...(process.platform === 'win32' ? {
@@ -347,7 +351,7 @@ async function promptForUpdate(window) {
   if (!update || window.isDestroyed()) return;
   const { response } = await dialog.showMessageBox(window, {
     type: 'info',
-    title: translate('FastLaTeXer 更新', 'FastLaTeXer Update'),
+    title: translate('TeXLoom 更新', 'TeXLoom Update'),
     message: translate(`新版本 v${update.version} 已发布`, `Version v${update.version} is available`),
     detail: translate(`当前版本为 v${current}。选择「稍后提醒」后，下次启动会再次检查。`,
       `You are running v${current}. Remind Me Later checks again the next time you launch.`),

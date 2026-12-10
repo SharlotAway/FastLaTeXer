@@ -15,7 +15,7 @@ async function packageWindows() {
       publish: 'never',
       config: { directories: { output: staging } },
     });
-    const name = `FastLaTeXer-Setup-${version}-x64.exe`;
+    const name = `TeXLoom-Setup-${version}-x64.exe`;
     const release = path.join(projectDir, 'release');
     await fs.mkdir(release, { recursive: true });
     await fs.copyFile(path.join(staging, name), path.join(release, name));
