@@ -21,11 +21,21 @@ function detectEngine(mainFile) {
 }
 
 function resolveFile(p, mainFile) {
-  let f = p.replace(/^\.\//, '').replace(/^\(/, '').trim();
-  if (!f) return mainFile;
-  if (path.isAbsolute(f)) return f;
-  const abs = path.resolve(path.dirname(mainFile), f);
-  return abs;
+  const file = p.trim().replace(/^"(.*)"$/, '$1');
+  return file ? path.resolve(path.dirname(mainFile), file) : mainFile;
+}
+
+function trackLogFiles(line, files, mainFile) {
+  // TeX prints "(filename" when it opens an input and ")" when it closes it.
+  // Other parentheses on the same line (such as package names) are ordinary text.
+  const tokens = /\((?:"([^"]+)"|((?:[a-z]:[/\\]|\.{1,2}[/\\]|[/\\])[^"\r\n]*?\.[a-z0-9]+|[^\s()"]+\.[a-z0-9]+)(?=\s|[()]|$))|[()]/gi;
+  let groupDepth = 0;
+  for (const [token, quoted, unquoted] of line.matchAll(tokens)) {
+    if (quoted || unquoted) files.push(resolveFile(quoted ?? unquoted, mainFile));
+    else if (token === '(') groupDepth++;
+    else if (groupDepth) groupDepth--;
+    else files.pop();
+  }
 }
 
 function parseLog(log, mainFile) {
@@ -33,52 +43,55 @@ function parseLog(log, mainFile) {
   if (!log) return diags;
   const lines = log.split(/\r?\n/);
   const seen = new Set();
-  for (const raw of lines) {
-    const line = raw;
+  const files = [];
+  const sourceFile = /\.(?:tex|ltx|sty|cls|def|cfg|clo|fd)$/i;
+  const add = (severity, file, line, message, raw) => {
+    const key = JSON.stringify([severity, file.toLowerCase(), line, message]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    diags.push({ severity, file, line, message, raw });
+  };
+  for (let index = 0; index < lines.length; index++) {
+    const raw = lines[index];
+    const file = files.findLast((input) => sourceFile.test(input)) ?? mainFile;
     // file:line: error (produced by -file-line-error)
-    const m = line.match(/^(?:\.\/|\.\.\/)?(.+?):(\d+):\s*(.*)$/);
-    if (m && /error|undefined|missing|runaway|emergency|capacity|fatal|not found|file `|undefined control/i.test(line)) {
-      const file = resolveFile(m[1], mainFile);
-      const lnum = parseInt(m[2], 10);
-      const key = file + ':' + lnum + ':' + m[3];
-      if (seen.has(key)) continue;
-      seen.add(key);
-      diags.push({ severity: 'error', file, line: lnum, message: m[3].trim(), raw });
+    const located = raw.match(/^(.+?):(\d+):\s*(\S.*)$/);
+    if (located && (sourceFile.test(located[1].replace(/"$/, '')) || /error|undefined|missing|runaway|emergency|capacity|fatal|not found/i.test(located[3]))) {
+      add('error', resolveFile(located[1], mainFile), Number(located[2]), located[3].trim(), raw);
       continue;
     }
     // traditional "! message" errors (fallback)
-    if (line.trimStart().startsWith('!')) {
-      const lm = line.match(/l\.(\d+)/);
-      const lnum = lm ? parseInt(lm[1], 10) : 0;
-      const msg = line.trimStart().replace(/^!\s*/, '');
-      const key = mainFile + ':' + lnum + ':' + msg;
-      if (!seen.has(key)) {
-        seen.add(key);
-        diags.push({ severity: 'error', file: mainFile, line: lnum, message: msg, raw });
+    if (raw.trimStart().startsWith('!')) {
+      let context = '';
+      for (const next of lines.slice(index + 1, index + 9)) {
+        if (!next.trim() || next.trimStart().startsWith('!') || /^\s*\(.*\.(?:tex|ltx)\b/i.test(next)) break;
+        if (/^\s*l\.\d+/.test(next)) {
+          context = next;
+          break;
+        }
       }
+      const line = Number(context.match(/^\s*l\.(\d+)/)?.[1] ?? 0);
+      add('error', file, line, raw.trimStart().replace(/^!\s*/, ''), context ? raw + '\n' + context : raw);
       continue;
     }
     // LaTeX / Package / Class warnings
-    const wm = line.match(/^(LaTeX|Class|Package)(?:\s+[^\s:]+)?\s+Warning:\s*(.*)$/);
-    if (wm) {
-      let lnum = 0;
-      const nlm = line.match(/on input line\s+(\d+)/);
-      if (nlm) lnum = parseInt(nlm[1], 10);
-      const msg = wm[2].trim();
-      const key = mainFile + ':w:' + lnum + ':' + msg;
-      if (!seen.has(key)) {
-        seen.add(key);
-        diags.push({ severity: 'warning', file: mainFile, line: lnum, message: msg, raw });
+    const warning = raw.match(/^(LaTeX|Class|Package)(?:\s+[^\s:]+)?\s+Warning:\s*(.*)$/);
+    if (warning) {
+      const details = [raw];
+      while (/^\([^()./\\]+\)\s+\S/.test(lines[index + 1] ?? '')) {
+        details.push(lines[++index]);
       }
+      const detail = details.join('\n');
+      const line = Number(detail.match(/on input line\s+(\d+)/)?.[1] ?? 0);
+      add('warning', file, line, warning[2].trim(), detail);
       continue;
     }
-    if (/Overfull|Underfull/.test(line)) {
-      const key = mainFile + ':of:' + line.trim();
-      if (!seen.has(key)) {
-        seen.add(key);
-        diags.push({ severity: 'warning', file: mainFile, line: 0, message: line.trim(), raw });
-      }
+    if (/^\s*(?:Overfull|Underfull)\s+\\[hv]box\b/.test(raw)) {
+      const line = Number(raw.match(/\bat lines?\s+(\d+)/)?.[1] ?? 0);
+      add('warning', file, line, raw.trim(), raw);
+      continue;
     }
+    trackLogFiles(raw, files, mainFile);
   }
   return diags;
 }
@@ -99,7 +112,12 @@ async function compile({ mainFile, rootDir, buildDir, engine }) {
     '-cd',
     mainFile,
   ];
-  const res = await runProcess(latexmk, args, { cwd: rootDir, timeout: 240000 });
+  const res = await runProcess(latexmk, args, {
+    cwd: rootDir,
+    timeout: 240000,
+    // Keep TeX's input paths and source locations intact in the log.
+    env: { ...process.env, max_print_line: '4096' },
+  });
   const logPath = path.join(buildDir, base + '.log');
   const pdfPath = path.join(buildDir, base + '.pdf');
   const synctexPath = path.join(buildDir, base + '.synctex.gz');

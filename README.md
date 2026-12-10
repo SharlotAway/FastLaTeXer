@@ -42,7 +42,7 @@ git --version   # 仅使用 Git 面板时需要
 NSIS 安装程序需要能写入 `TEMP` 和 `TMP` 指向的临时目录。它们通常指向 `%LOCALAPPDATA%\Temp`。若出现 **Error writing temporary file**，可在仓库根目录执行下面的命令。命令将安装包复制到用户的本地应用数据目录，并仅为这次安装指定临时目录，退出后恢复当前 PowerShell 中的原值。
 
 ```powershell
-$source = (Resolve-Path '.\release\TeXLoom-Setup-0.1.6-x64.exe').Path
+$source = (Resolve-Path '.\release\TeXLoom-Setup-0.1.7-x64.exe').Path
 $stage = Join-Path $env:LOCALAPPDATA 'FastLaTeXer\Setup'
 $setupTemp = Join-Path $stage 'Temp'
 $setup = Join-Path $stage (Split-Path $source -Leaf)

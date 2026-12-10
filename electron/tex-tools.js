@@ -39,7 +39,7 @@ function runProcess(cmd, args, opts = {}) {
     try {
       child = spawn(cmd, args, {
         cwd: opts.cwd,
-        env: process.env,
+        env: opts.env ?? process.env,
         windowsHide: true,
       });
     } catch (e) {

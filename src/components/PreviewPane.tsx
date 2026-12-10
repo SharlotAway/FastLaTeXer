@@ -213,7 +213,7 @@ function PdfPage({
   );
 }
 
-type PdfPosition = { page: number; x: number; y: number };
+type PdfPosition = { page: number; x: number; y: number; visiblePage?: number };
 
 function findPdfText(view: HTMLElement, query: string) {
   const matches: Range[] = [];
@@ -263,6 +263,8 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
   const lastPan = useRef(0);
   const jumpId = useRef(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
+  const pageJumpScrollTop = useRef<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [matchIndex, setMatchIndex] = useState(0);
@@ -304,6 +306,11 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
     if (matches.length) setMatchIndex((selected + direction + matches.length) % matches.length);
   }
 
+  function openFind() {
+    setSearchOpen(true);
+    requestAnimationFrame(() => searchRef.current?.select());
+  }
+
   function positionAt(x = 0, y = 0): PdfPosition | null {
     const view = containerRef.current;
     if (!view || !pages.length) return null;
@@ -327,23 +334,31 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
       left: view.scrollLeft + bounds.left - frame.left + position.x * page.viewport.scale - x,
       top: view.scrollTop + bounds.top - frame.top + position.y * page.viewport.scale - y,
     });
-    setCurrentPage(positionAt()?.page ?? page.number);
+    // Near the end, the scroll limit can leave part of the previous page visible.
+    pageJumpScrollTop.current = position.visiblePage === undefined ? null : view.scrollTop;
+    setCurrentPage(Math.min(position.visiblePage ?? positionAt()?.page ?? page.number, pages.length));
   }
 
   function navigate(position: PdfPosition) {
     const from = positionAt();
     if (!from) return;
-    history.current.back = [...history.current.back.slice(-49), from];
+    history.current.back = [...history.current.back.slice(-49), { ...from, visiblePage: currentPage }];
     history.current.forward = [];
     scrollToPosition(position);
     refreshHistory((revision) => revision + 1);
+  }
+
+  function goToPage(page: number) {
+    if (!pages.length) return;
+    const target = Math.max(1, Math.min(page, pages.length));
+    navigate({ page: target, x: 0, y: 0, visiblePage: target });
   }
 
   function moveHistory(direction: 'back' | 'forward') {
     const from = positionAt();
     const target = history.current[direction].pop();
     if (!from || !target) return;
-    history.current[direction === 'back' ? 'forward' : 'back'].push(from);
+    history.current[direction === 'back' ? 'forward' : 'back'].push({ ...from, visiblePage: currentPage });
     scrollToPosition(target);
     refreshHistory((revision) => revision + 1);
   }
@@ -366,6 +381,8 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
       pendingPosition.current = null;
       history.current = { back: [], forward: [] };
       setCurrentPage(1);
+      setPageDraft(null);
+      pageJumpScrollTop.current = null;
       containerRef.current?.scrollTo(0, 0);
       setPages([]);
       setPdfDoc(null);
@@ -519,8 +536,7 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         event.stopPropagation();
-        setSearchOpen(true);
-        requestAnimationFrame(() => searchRef.current?.select());
+        openFind();
       } else if (event.key === 'Escape' && searchOpen) {
         event.stopPropagation();
         setSearchOpen(false);
@@ -529,15 +545,41 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
       }
     }}>
       <div className="pdf-controls">
-        <button className="pane-btn" disabled={!history.current.back.length || !pages.length} aria-label={t('后退', 'Back')} onClick={() => moveHistory('back')}>←</button>
-        <button className="pane-btn" disabled={!history.current.forward.length || !pages.length} aria-label={t('前进', 'Forward')} onClick={() => moveHistory('forward')}>→</button>
-        <button className="pane-btn" disabled={currentPage <= 1 || !pages.length} aria-label={t('上一页', 'Previous page')} onClick={() => navigate({ page: currentPage - 1, x: 0, y: 0 })}>↑</button>
-        <button className="pane-btn" disabled={currentPage >= pages.length} aria-label={t('下一页', 'Next page')} onClick={() => navigate({ page: currentPage + 1, x: 0, y: 0 })}>↓</button>
-        <span aria-label={t('当前页码', 'Current page')}>{pages.length ? currentPage : '–'} / {pdfDoc?.numPages ?? '–'}</span>
-        <button className="pane-btn" onClick={() => {
-          setSearchOpen(true);
-          requestAnimationFrame(() => searchRef.current?.select());
-        }}>{t('查找', 'Find')}</button>
+        <button className="pane-btn pdf-square-btn" aria-label={t('查找', 'Find')} title={t('查找 (Ctrl+F)', 'Find (Ctrl+F)')}
+          aria-expanded={searchOpen} onClick={openFind}><span className="magnifier" aria-hidden="true" /></button>
+        {([
+          ['left', t('后退', 'Back'), !history.current.back.length || !pages.length, () => moveHistory('back')],
+          ['right', t('前进', 'Forward'), !history.current.forward.length || !pages.length, () => moveHistory('forward')],
+          ['up', t('上一页', 'Previous page'), currentPage <= 1 || !pages.length, () => goToPage(currentPage - 1)],
+          ['down', t('下一页', 'Next page'), currentPage >= pages.length, () => goToPage(currentPage + 1)],
+        ] as const).map(([direction, label, disabled, onClick]) => (
+          <button key={direction} className="pane-btn pdf-square-btn" disabled={disabled} aria-label={label} title={label} onClick={onClick}>
+            <span className="pdf-arrow" data-direction={direction} aria-hidden="true" />
+          </button>
+        ))}
+        <div className="pdf-page-control">
+          <input className="pdf-page-input" aria-label={t('页码', 'Page number')}
+            title={t('输入页码后按 Enter 跳转', 'Enter a page number and press Enter')}
+            inputMode="numeric" size={Math.max(3, String(pages.length).length)} disabled={!pages.length}
+            value={pageDraft ?? (pages.length ? currentPage : '–')}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setPageDraft(event.target.value)}
+            onBlur={() => setPageDraft(null)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                setPageDraft(null);
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                const value = pageDraft?.trim() ?? '';
+                if (/^[+-]?\d+$/.test(value)) goToPage(Number(value));
+                setPageDraft(null);
+                event.currentTarget.select();
+              }
+            }} />
+          <span> / {pdfDoc?.numPages ?? '–'}</span>
+        </div>
       </div>
       {searchOpen && <div className="pdf-controls">
         <input ref={searchRef} autoFocus value={query} aria-label={t('查找 PDF 文字', 'Find PDF text')}
@@ -546,8 +588,8 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
             if (event.key === 'Enter') { event.preventDefault(); moveMatch(event.shiftKey ? -1 : 1); }
           }} />
         <span role="status">{matches.length ? selected + 1 : 0} / {matches.length}</span>
-        <button className="pane-btn" aria-label={t('上一处匹配', 'Previous match')} disabled={!matches.length} onClick={() => moveMatch(-1)}>↑</button>
-        <button className="pane-btn" aria-label={t('下一处匹配', 'Next match')} disabled={!matches.length} onClick={() => moveMatch(1)}>↓</button>
+        <button className="pane-btn pdf-square-btn" aria-label={t('上一处匹配', 'Previous match')} title={t('上一处匹配', 'Previous match')} disabled={!matches.length} onClick={() => moveMatch(-1)}><span className="pdf-arrow" data-direction="up" aria-hidden="true" /></button>
+        <button className="pane-btn pdf-square-btn" aria-label={t('下一处匹配', 'Next match')} title={t('下一处匹配', 'Next match')} disabled={!matches.length} onClick={() => moveMatch(1)}><span className="pdf-arrow" data-direction="down" aria-hidden="true" /></button>
         <button className="pane-btn" aria-label={t('关闭查找', 'Close find')} onClick={() => {
           setSearchOpen(false);
           lastSearch.current = null;
@@ -555,7 +597,12 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
         }}>×</button>
       </div>}
     <div className={`preview preview-pan${altHeld ? ' pan-ready' : ''}`} ref={containerRef} tabIndex={0}
-      onScroll={() => { const position = positionAt(); if (position) setCurrentPage(position.page); }}
+      onScroll={(event) => {
+        if (pageJumpScrollTop.current === event.currentTarget.scrollTop) return;
+        pageJumpScrollTop.current = null;
+        const position = positionAt();
+        if (position) setCurrentPage(position.page);
+      }}
       onPointerDown={(event) => {
         setAltHeld(event.altKey);
         if (event.button !== 0 || !(event.target as Element).closest('.pdf-page')) return;

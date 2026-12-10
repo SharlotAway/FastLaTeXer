@@ -1,15 +1,13 @@
 import type { Diagnostic } from '../types';
 import { useText } from '../preferences';
-
-function shortName(p: string): string {
-  const parts = p.split(/[\\/]/);
-  return parts[parts.length - 1] || p;
-}
+import { basename, projectRelativePath } from '../path';
 
 export default function ProblemsPanel({
+  root,
   diagnostics,
   onJump,
 }: {
+  root: string | null;
   diagnostics: Diagnostic[];
   onJump: (d: Diagnostic) => void;
 }) {
@@ -28,8 +26,8 @@ export default function ProblemsPanel({
         >
           <span className={'problem-sev ' + d.severity}>{d.severity === 'error' ? '✖' : '⚠'}</span>
           <span className="problem-msg">{d.message}</span>
-          <span className="problem-loc">
-            {shortName(d.file)}
+          <span className="problem-loc" title={d.file}>
+            {(root && projectRelativePath(root, d.file)) ?? basename(d.file)}
             {d.line ? `:${d.line}` : ''}
           </span>
         </div>

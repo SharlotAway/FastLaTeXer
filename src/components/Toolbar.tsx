@@ -17,6 +17,8 @@ export default function Toolbar({
   onCompile,
   onSync,
   canSync,
+  problemsOpen,
+  onShowProblems,
   children,
 }: {
   projectName: string;
@@ -32,6 +34,8 @@ export default function Toolbar({
   onCompile: () => void;
   onSync: () => void;
   canSync: boolean;
+  problemsOpen: boolean;
+  onShowProblems: () => void;
   children?: ReactNode;
 }) {
   const t = useText();
@@ -56,9 +60,9 @@ export default function Toolbar({
       <label className="tb-engine">
         {t('引擎', 'Engine')}
         <select value={engine} onChange={(e) => onEngineChange(e.target.value)}>
-          <option value="xelatex">XeLaTeX</option>
-          <option value="pdflatex">pdfLaTeX</option>
-          <option value="lualatex">LuaLaTeX</option>
+          <option value="xelatex">{t('XeLaTeX · 中英混排与系统字体', 'XeLaTeX · Chinese & system fonts')}</option>
+          <option value="pdflatex">{t('pdfLaTeX · 传统模板与投稿兼容', 'pdfLaTeX · Traditional templates')}</option>
+          <option value="lualatex">{t('LuaLaTeX · Lua 脚本与 OpenType 字体', 'LuaLaTeX · Lua scripts & OpenType')}</option>
         </select>
       </label>
       <label className="tb-check">
@@ -68,8 +72,12 @@ export default function Toolbar({
       <div className="tb-spacer" />
 
       <div className="tb-status">
-        {errCount > 0 && <span className="tb-badge err">✖ {errCount}</span>}
-        {warnCount > 0 && <span className="tb-badge warn">⚠ {warnCount}</span>}
+        {errCount > 0 && <button type="button" className="tb-badge tb-problems err" onClick={onShowProblems}
+          title={t('显示问题', 'Show Problems')} aria-label={t(`显示问题（${errCount} 个错误）`, `Show Problems (${errCount} errors)`)}
+          aria-expanded={problemsOpen} aria-controls="problems-panel">✖ {errCount}</button>}
+        {warnCount > 0 && <button type="button" className="tb-badge tb-problems warn" onClick={onShowProblems}
+          title={t('显示问题', 'Show Problems')} aria-label={t(`显示问题（${warnCount} 个警告）`, `Show Problems (${warnCount} warnings)`)}
+          aria-expanded={problemsOpen} aria-controls="problems-panel">⚠ {warnCount}</button>}
         {lastResult?.success && <span className="tb-badge ok">✓ {t('编译成功', 'Compiled')} · {lastResult.engine}</span>}
         {!lastResult && !compiling && projectName && <span className="tb-muted">{t('未编译', 'Not compiled')}</span>}
       </div>

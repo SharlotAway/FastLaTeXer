@@ -186,7 +186,7 @@ body,
 @media (max-width: 1050px) {
   .toolbar { gap: 2px; }
   .toolbar .tb-btn { padding-inline: 6px; }
-  .toolbar .tb-status { display: none; }
+  .toolbar .tb-status .ok, .toolbar .tb-status .tb-muted { display: none; }
 }
 
 .tb-btn {
@@ -261,6 +261,12 @@ body,
   border-radius: 9px;
   font-size: 11.5px;
 }
+.tb-problems {
+  border: 1px solid transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+.tb-problems:hover { filter: brightness(1.12); }
 .tb-badge.err {
   color: #fff;
   background: var(--err);
@@ -534,9 +540,62 @@ body,
   gap: 6px;
   padding: 4px 8px;
 }
-.project-main select, .pdf-controls input { min-width: 0; flex: 1; }
+.project-main select, .pdf-controls > input { min-width: 0; flex: 1; }
 .pdf-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .pdf-controls { flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.pdf-square-btn {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border-color: var(--border);
+  background: var(--bg2);
+}
+.pdf-arrow {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+.pdf-arrow::before, .pdf-arrow::after {
+  position: absolute;
+  content: '';
+}
+.pdf-arrow::before {
+  left: 2px;
+  top: 6px;
+  width: 10px;
+  height: 2px;
+  background: currentColor;
+}
+.pdf-arrow::after {
+  right: 2px;
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.pdf-arrow[data-direction='left'] { transform: rotate(180deg); }
+.pdf-arrow[data-direction='up'] { transform: rotate(-90deg); }
+.pdf-arrow[data-direction='down'] { transform: rotate(90deg); }
+.pdf-page-control {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.pdf-page-input {
+  height: 25px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  text-align: center;
+}
 .preview-pan:focus { outline: none; }
 .preview-pan { overflow-anchor: none; }
 ::highlight(pdf-search) { background-color: #ffdb55aa; color: transparent; }

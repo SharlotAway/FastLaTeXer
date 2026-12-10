@@ -5,7 +5,7 @@ import FileTree from './components/FileTree';
 import EditorPane, { type EditorHandle } from './components/EditorPane';
 import PreviewPane, { type PreviewHandle } from './components/PreviewPane';
 import ProblemsPanel from './components/ProblemsPanel';
-import type { CompileResult, Diagnostic, EntryKind, ImageSource, Language, OpenMode, TreeNode } from './types';
+import type { CompileResult, EntryKind, ImageSource, Language, OpenMode, TreeNode } from './types';
 import { basename, projectRelativePath, resolveAgainst } from './path';
 import { LanguageContext, readPreference, useText } from './preferences';
 import { resolveTheme, type Theme } from '../@themes';
@@ -609,17 +609,6 @@ export default function App() {
     setSourceJump(null);
   }, [sourceJump, currentFile]);
 
-  const handleProblemJump = useCallback(
-    async (d: Diagnostic) => {
-      if (!d.file) return;
-      if (d.file !== currentFileRef.current) {
-        await openFileByPath(d.file);
-      }
-      setTimeout(() => editorRef.current?.revealLine(d.line || 1, 1), 80);
-    },
-    [openFileByPath],
-  );
-
   const allFiles = useMemo(() => filesIn(tree), [tree]);
   const [referenceSources, setReferenceSources] = useState<{ root: string | null; files: [string, string][] }>({ root: null, files: [] });
   useEffect(() => {
@@ -726,14 +715,14 @@ export default function App() {
 
   async function jumpToSource(file: string, line: number, column: number) {
     setPanel(null);
-    if (file !== currentFileRef.current && !(await openFileByPath(file))) return;
+    if (!(await openFileByPath(file)) || !samePath(currentFileRef.current, file)) return;
     const width = editorPaneRef.current?.clientWidth ?? 0;
     if (width < 200) {
       const right = previewPaneRef.current?.clientWidth ?? 0;
       if (right > 0) setRightWidth(Math.max(0, right - (240 - width)));
       else setLeftWidth((left) => Math.max(0, left - (240 - width)));
     }
-    setSourceJump({ file, line, column });
+    setSourceJump({ file: currentFileRef.current ?? file, line, column });
   }
 
   async function removeWorkspace() {
@@ -919,6 +908,8 @@ export default function App() {
         onCompile={() => void runCompile().catch(reportError)}
         onSync={doSync}
         canSync={!!preview && !assetPreview}
+        problemsOpen={showProblems}
+        onShowProblems={() => setShowProblems(true)}
       >
         <WorkbenchMenus editor={!!currentFile} project={!!root} onInsert={editInsert} onFormat={editFormat}
           onSearch={() => showPanel('search')} onSettings={() => showPanel('settings')} onHistory={() => showPanel('history')} />
@@ -1027,7 +1018,7 @@ export default function App() {
       </div>
 
       {showProblems && (
-        <div className="problems-panel">
+        <div className="problems-panel" id="problems-panel">
           <div className="problems-header">
             <span>
               {t(`问题（${errCount} 错误 · ${warnCount} 警告）`, `Problems (${errCount} errors · ${warnCount} warnings)`)}
@@ -1036,7 +1027,9 @@ export default function App() {
               ✕
             </button>
           </div>
-          <ProblemsPanel diagnostics={diagnostics} onJump={handleProblemJump} />
+          <ProblemsPanel root={root} diagnostics={diagnostics} onJump={(diagnostic) => {
+            if (diagnostic.file) void jumpToSource(diagnostic.file, diagnostic.line || 1, 1);
+          }} />
         </div>
       )}
 
