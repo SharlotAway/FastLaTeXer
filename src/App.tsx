@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import appIcon from './assets/fastlatexer.png';
+import appIcon from './assets/texloom.png';
 import Toolbar from './components/Toolbar';
 import FileTree from './components/FileTree';
 import EditorPane, { type EditorHandle } from './components/EditorPane';

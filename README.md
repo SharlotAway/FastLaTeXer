@@ -1,6 +1,6 @@
 # TeXLoom
 
-<img src="src/assets/fastlatexer.png" alt="TeXLoom 图标" width="72" height="72">
+<img src="src/assets/texloom.png" alt="TeXLoom 织梭图标" width="72" height="72">
 
 TeXLoom（原 FastLaTeXer）是一款面向 Windows 的本地 LaTeX 桌面编辑器。文件树、源码编辑器和 PDF 预览同屏显示，适合在同一窗口中编写、编译和检查多文件 LaTeX 项目。
 
@@ -35,14 +35,14 @@ git --version   # 仅使用 Git 面板时需要
 
 ### 方式一：用安装包安装
 
-1. 取得 `TeXLoom-Setup-<版本>-x64.exe`。在本仓库自行构建的安装包位于 `release/`。历史版本使用 `FastLaTeXer-Setup-<版本>-x64.exe`。
+1. 从 [GitHub Releases](https://github.com/SharlotAway/TeXLoom/releases/latest) 下载 `TeXLoom-Setup-<版本>-x64.exe`。自行构建的安装包位于 `release/`。历史版本使用 `FastLaTeXer-Setup-<版本>-x64.exe`。
 2. 双击安装包，选择为当前用户安装。首次安装时，可在「选择安装位置」页面用「浏览」指定目录。默认目录为 `%LOCALAPPDATA%\Programs\TeXLoom`。覆盖升级通常沿用已有目录并跳过这一步，静默安装也不会显示向导。安装包自带 Electron，无需安装 Node.js 或 npm。
 3. 从桌面或开始菜单启动，或者双击安装目录中的 `TeXLoom.exe`。卸载时运行同一目录中的 `uninstall.exe`。
 
 NSIS 安装程序需要能写入 `TEMP` 和 `TMP` 指向的临时目录。它们通常指向 `%LOCALAPPDATA%\Temp`。若出现 **Error writing temporary file**，可在仓库根目录执行下面的命令。命令将安装包复制到用户的本地应用数据目录，并仅为这次安装指定临时目录，退出后恢复当前 PowerShell 中的原值。
 
 ```powershell
-$source = (Resolve-Path '.\release\TeXLoom-Setup-0.1.5-x64.exe').Path
+$source = (Resolve-Path '.\release\TeXLoom-Setup-0.1.6-x64.exe').Path
 $stage = Join-Path $env:LOCALAPPDATA 'FastLaTeXer\Setup'
 $setupTemp = Join-Path $stage 'Temp'
 $setup = Join-Path $stage (Split-Path $source -Leaf)
