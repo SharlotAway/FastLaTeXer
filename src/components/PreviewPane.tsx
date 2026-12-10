@@ -367,10 +367,10 @@ const PreviewPane = forwardRef<PreviewHandle, Props>(({ pdfBytes, documentPath, 
       history.current = { back: [], forward: [] };
       setCurrentPage(1);
       containerRef.current?.scrollTo(0, 0);
+      setPages([]);
+      setPdfDoc(null);
     }
     setError('');
-    setPages([]);
-    setPdfDoc(null);
     setHighlight(null);
     jumpId.current++;
     if (!pdfBytes) return;
