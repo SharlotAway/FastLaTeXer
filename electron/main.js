@@ -6,6 +6,7 @@ const chokidar = require('chokidar');
 const { compile } = require('./compiler');
 const { synctexForward, synctexInverse } = require('./synctex');
 const { registerProjectTools } = require('./project-tools');
+const { findUpdate } = require('./update-check');
 const themeCatalog = require('../@themes/catalog.json');
 const { windowTheme } = require('../@themes/window.cjs');
 
@@ -337,6 +338,24 @@ function createWindow(root = null) {
     logLine('loadFile ' + indexHtml);
     window.loadFile(indexHtml);
   }
+  return window;
+}
+
+async function promptForUpdate(window) {
+  const current = app.getVersion();
+  const update = await findUpdate(current);
+  if (!update || window.isDestroyed()) return;
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'info',
+    title: translate('FastLaTeXer 更新', 'FastLaTeXer Update'),
+    message: translate(`新版本 v${update.version} 已发布`, `Version v${update.version} is available`),
+    detail: translate(`当前版本为 v${current}。选择「稍后提醒」后，下次启动会再次检查。`,
+      `You are running v${current}. Remind Me Later checks again the next time you launch.`),
+    buttons: [translate('打开 GitHub 下载页', 'Open GitHub Download Page'), translate('稍后提醒', 'Remind Me Later')],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) await shell.openExternal(update.url);
 }
 
 async function showExportResult(window, target, isPdf = false) {
@@ -552,7 +571,12 @@ if (!app.requestSingleInstanceLock()) {
     await Promise.all([loadRecentProjects(), loadWindowTheme()]);
     updateMenu();
     registerIpc();
-    createWindow();
+    const window = createWindow();
+    if (app.isPackaged && process.platform === 'win32') {
+      window.webContents.once('did-finish-load', () => {
+        void promptForUpdate(window).catch((error) => logLine('update check: ' + error.message));
+      });
+    }
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
