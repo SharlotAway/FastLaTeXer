@@ -43,7 +43,7 @@ NSIS 安装程序需要能写入 `TEMP` 和 `TMP` 指向的临时目录。它们
 
 ```powershell
 $source = (Resolve-Path '.\release\TeXLoom-Setup-0.1.7-x64.exe').Path
-$stage = Join-Path $env:LOCALAPPDATA 'FastLaTeXer\Setup'
+$stage = Join-Path $env:LOCALAPPDATA 'TeXLoom\Setup'
 $setupTemp = Join-Path $stage 'Temp'
 $setup = Join-Path $stage (Split-Path $source -Leaf)
 New-Item -ItemType Directory -Path $setupTemp -Force | Out-Null
@@ -144,11 +144,11 @@ latexmk -xelatex -outdir=.build main.tex
 
 | 浅色                                                         | 深色                                                         |
 | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| **常规浅色**<br>[![常规浅色的 FastLaTeXer 工作区](samples/presentation/assets/light.png)](samples/presentation/assets/light.png) | **常规深色**<br>[![常规深色的 FastLaTeXer 工作区](samples/presentation/assets/dark.png)](samples/presentation/assets/dark.png) |
-| **宵宫主题配色-浅色**<br>[![宵宫主题浅色的 FastLaTeXer 工作区](samples/presentation/assets/yoimiya-light.png)](samples/presentation/assets/yoimiya-light.png) | **宵宫主题配色-深色**<br>[![宵宫主题深色的 FastLaTeXer 工作区](samples/presentation/assets/yoimiya-dark.png)](samples/presentation/assets/yoimiya-dark.png) |
-| **芙宁娜主题配色-浅色**<br>[![芙宁娜主题浅色的 FastLaTeXer 工作区](samples/presentation/assets/furina-light.png)](samples/presentation/assets/furina-light.png) | **芙宁娜主题配色-深色**<br>[![芙宁娜主题深色的 FastLaTeXer 工作区](samples/presentation/assets/furina-dark.png)](samples/presentation/assets/furina-dark.png) |
+| **常规浅色**<br>[![常规浅色的 TeXLoom 工作区](samples/presentation/assets/light.png)](samples/presentation/assets/light.png) | **常规深色**<br>[![常规深色的 TeXLoom 工作区](samples/presentation/assets/dark.png)](samples/presentation/assets/dark.png) |
+| **宵宫主题配色-浅色**<br>[![宵宫主题浅色的 TeXLoom 工作区](samples/presentation/assets/yoimiya-light.png)](samples/presentation/assets/yoimiya-light.png) | **宵宫主题配色-深色**<br>[![宵宫主题深色的 TeXLoom 工作区](samples/presentation/assets/yoimiya-dark.png)](samples/presentation/assets/yoimiya-dark.png) |
+| **芙宁娜主题配色-浅色**<br>[![芙宁娜主题浅色的 TeXLoom 工作区](samples/presentation/assets/furina-light.png)](samples/presentation/assets/furina-light.png) | **芙宁娜主题配色-深色**<br>[![芙宁娜主题深色的 TeXLoom 工作区](samples/presentation/assets/furina-dark.png)](samples/presentation/assets/furina-dark.png) |
 
-[查看 A4 双栏产品介绍 PDF](samples/presentation/FastLaTeXer.pdf) · [查看 LaTeX 示例源码](samples/presentation/)
+[查看 A4 双栏产品介绍 PDF](samples/presentation/TeXLoom.pdf) · [查看 LaTeX 示例源码](samples/presentation/)
 
 ### 从源码添加新主题
 
@@ -221,6 +221,6 @@ src/             渲染层（React + Monaco + PDF.js）
   latex/         Monaco 配置、LaTeX 高亮、补全
   components/    UI 组件
 scripts/         开发期验证脚本（日志解析、端到端编译/同步）
-samples/demo/          基础 LaTeX 示例
+samples/demo/          CVPR 2027 论文模板示例
 samples/presentation/  双栏产品介绍的 LaTeX 源码、六套主题截图与 PDF
 ```

@@ -1,33 +1,63 @@
-\documentclass[11pt]{article}
-\usepackage{graphicx}
-\usepackage{amsmath}
-\title{FastLaTeXer Demo}
-\author{Test Author}
-\date{\today}
+% !TEX program = pdflatex
+% CVPR 2027 Paper Template; see https://github.com/cvpr-org/author-kit
+
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+%%%%%%%%% PAPER TYPE  - PLEASE UPDATE FOR FINAL VERSION
+% \usepackage{cvpr}              % To produce the CAMERA-READY version
+\usepackage[review]{cvpr}      % To produce the REVIEW version
+% \usepackage[pagenumbers]{cvpr} % To force page numbers, e.g. for an arXiv version
+
+% Import additional packages in the preamble file, before hyperref
+\input{preamble}
+
+% It is strongly recommended to use hyperref, especially for the review version.
+% hyperref with option pagebackref eases the reviewers' job.
+% Please disable hyperref *only* if you encounter grave issues, 
+% e.g. with the file validation for the camera-ready version.
+%
+% If you comment hyperref and then uncomment it, you should delete *.aux before re-running LaTeX.
+% (Or just hit 'q' on the first LaTeX run, let it finish, and you should be clear).
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\def\confName{CVPR}
+\def\confYear{2027}
+
+%%%%%%%%% TITLE - PLEASE UPDATE
+\title{\LaTeX\ Author Guidelines for \confName~Proceedings}
+
+%%%%%%%%% AUTHORS - PLEASE UPDATE
+\author{First Author\\
+Institution1\\
+Institution1 address\\
+{\tt\small firstauthor@i1.org}
+% For a paper whose authors are all at the same institution,
+% omit the following lines up until the closing ``}''.
+% Additional authors and addresses can be added with ``\and'',
+% just like the second author.
+% To save space, use either the email address or home page, not both
+\and
+Second Author\\
+Institution2\\
+First line of institution2 address\\
+{\tt\small secondauthor@i2.org}
+}
 
 \begin{document}
 \maketitle
+\input{fig/teaser}
+\input{sec/0_abstract}    
+\input{sec/1_intro}
+\input{sec/2_formatting}
+\input{sec/3_finalcopy}
+{
+    \small
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
 
-\section{Introduction}
-Hello, this is a \textbf{demo} document. Here is an inline equation $E = mc^2$ and a display equation:
-\begin{equation}
-  E = mc^2 \label{eq:einstein}
-\end{equation}
-We refer to the equation as Eq.~\ref{eq:einstein}.
+% WARNING: do not forget to delete the supplementary pages from your submission 
+% \input{sec/X_suppl}
 
-\section{Lists and Figures}
-\begin{itemize}
-  \item First item
-  \item Second item
-  \item Third item
-\end{itemize}
-
-\begin{figure}[h]
-  \centering
-  \includegraphics[width=0.35\textwidth]{image.png}
-  \caption{A test figure included via \texttt{\textbackslash includegraphics}.}
-  \label{fig:test}
-\end{figure}
-
-Figure~\ref{fig:test} shows an image. This reference \ref{eq:missing} is intentionally undefined to produce a warning.
 \end{document}
